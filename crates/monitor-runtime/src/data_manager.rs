@@ -222,7 +222,7 @@ mod tests {
 
     #[test]
     fn test_cache_miss_on_first_call() {
-        let (mut mgr, _dir) = make_manager_with_dir(30);
+        let (mgr, _dir) = make_manager_with_dir(30);
 
         // No cache yet.
         assert!(!mgr.is_cache_valid());

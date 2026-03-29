@@ -9,6 +9,7 @@ use chrono::{DateTime, DurationRound, TimeDelta, Utc};
 use monitor_core::data_processors::TimestampProcessor;
 use monitor_core::models::{normalize_model_name, SessionBlock, TokenCounts, UsageEntry};
 use regex::Regex;
+use std::sync::OnceLock;
 use tracing::debug;
 
 // ── LimitDetection ────────────────────────────────────────────────────────────
@@ -352,7 +353,8 @@ fn extract_wait_time(
     content: &str,
     timestamp: DateTime<Utc>,
 ) -> (Option<DateTime<Utc>>, Option<u64>) {
-    let re = Regex::new(r"wait\s+(\d+)\s+minutes?").expect("regex is valid");
+    static RE: OnceLock<Regex> = OnceLock::new();
+    let re = RE.get_or_init(|| Regex::new(r"wait\s+(\d+)\s+minutes?").expect("regex is valid"));
     if let Some(cap) = re.captures(&content.to_lowercase()) {
         if let Ok(minutes) = cap[1].parse::<u64>() {
             let reset = timestamp + TimeDelta::minutes(minutes as i64);
@@ -364,7 +366,8 @@ fn extract_wait_time(
 
 /// Extract a Unix-timestamp reset time from `"limit reached|<unix_ts>"`.
 fn parse_reset_timestamp(text: &str) -> Option<DateTime<Utc>> {
-    let re = Regex::new(r"limit reached\|(\d+)").expect("regex is valid");
+    static RE: OnceLock<Regex> = OnceLock::new();
+    let re = RE.get_or_init(|| Regex::new(r"limit reached\|(\d+)").expect("regex is valid"));
     if let Some(cap) = re.captures(&text.to_lowercase()) {
         if let Ok(unix_secs) = cap[1].parse::<i64>() {
             return TimestampProcessor::parse(&serde_json::Value::Number(

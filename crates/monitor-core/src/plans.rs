@@ -2,6 +2,7 @@ use crate::error::{MonitorError, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::str::FromStr;
+use std::sync::OnceLock;
 
 /// Available Claude subscription plan types.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -92,49 +93,52 @@ pub const LIMIT_DETECTION_THRESHOLD: f64 = 0.95;
 
 // ── Plan data ─────────────────────────────────────────────────────────────────
 
-fn plan_configs() -> HashMap<PlanType, PlanConfig> {
-    let mut map = HashMap::new();
-    map.insert(
-        PlanType::Pro,
-        PlanConfig {
-            name: "pro".to_string(),
-            token_limit: 19_000,
-            cost_limit: 18.0,
-            message_limit: 250,
-            display_name: "Pro".to_string(),
-        },
-    );
-    map.insert(
-        PlanType::Max5,
-        PlanConfig {
-            name: "max5".to_string(),
-            token_limit: 88_000,
-            cost_limit: 35.0,
-            message_limit: 1_000,
-            display_name: "Max5".to_string(),
-        },
-    );
-    map.insert(
-        PlanType::Max20,
-        PlanConfig {
-            name: "max20".to_string(),
-            token_limit: 220_000,
-            cost_limit: 140.0,
-            message_limit: 2_000,
-            display_name: "Max20".to_string(),
-        },
-    );
-    map.insert(
-        PlanType::Custom,
-        PlanConfig {
-            name: "custom".to_string(),
-            token_limit: 44_000,
-            cost_limit: 50.0,
-            message_limit: 250,
-            display_name: "Custom".to_string(),
-        },
-    );
-    map
+fn plan_configs() -> &'static HashMap<PlanType, PlanConfig> {
+    static CONFIGS: OnceLock<HashMap<PlanType, PlanConfig>> = OnceLock::new();
+    CONFIGS.get_or_init(|| {
+        let mut map = HashMap::new();
+        map.insert(
+            PlanType::Pro,
+            PlanConfig {
+                name: "pro".to_string(),
+                token_limit: 19_000,
+                cost_limit: 18.0,
+                message_limit: 250,
+                display_name: "Pro".to_string(),
+            },
+        );
+        map.insert(
+            PlanType::Max5,
+            PlanConfig {
+                name: "max5".to_string(),
+                token_limit: 88_000,
+                cost_limit: 35.0,
+                message_limit: 1_000,
+                display_name: "Max5".to_string(),
+            },
+        );
+        map.insert(
+            PlanType::Max20,
+            PlanConfig {
+                name: "max20".to_string(),
+                token_limit: 220_000,
+                cost_limit: 140.0,
+                message_limit: 2_000,
+                display_name: "Max20".to_string(),
+            },
+        );
+        map.insert(
+            PlanType::Custom,
+            PlanConfig {
+                name: "custom".to_string(),
+                token_limit: 44_000,
+                cost_limit: 50.0,
+                message_limit: 250,
+                display_name: "Custom".to_string(),
+            },
+        );
+        map
+    })
 }
 
 /// Registry of all plan configurations with static helper methods.
@@ -153,21 +157,21 @@ impl Plans {
     pub const LIMIT_DETECTION_THRESHOLD: f64 = LIMIT_DETECTION_THRESHOLD;
 
     /// Return all plan configurations keyed by [`PlanType`].
-    pub fn all_plans() -> HashMap<PlanType, PlanConfig> {
+    pub fn all_plans() -> &'static HashMap<PlanType, PlanConfig> {
         plan_configs()
     }
 
     /// Return the configuration for a specific [`PlanType`].
-    pub fn get_plan(plan_type: PlanType) -> PlanConfig {
+    pub fn get_plan(plan_type: PlanType) -> &'static PlanConfig {
         plan_configs()
-            .remove(&plan_type)
+            .get(&plan_type)
             .expect("all PlanType variants are present in plan_configs")
     }
 
     /// Return the configuration for a plan identified by its string name.
     ///
     /// Returns `None` if the name is not recognised.
-    pub fn get_plan_by_name(name: &str) -> Option<PlanConfig> {
+    pub fn get_plan_by_name(name: &str) -> Option<&'static PlanConfig> {
         let pt = name.parse::<PlanType>().ok()?;
         Some(Self::get_plan(pt))
     }

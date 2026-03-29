@@ -38,7 +38,8 @@ pub fn setup_logging(log_level: &str, _log_file: Option<&PathBuf>) -> anyhow::Re
     // Map Python log-level names to tracing level names (tracing uses lowercase).
     let upper = log_level.to_uppercase();
     let normalised = match upper.as_str() {
-        "DEBUG" | "CRITICAL" => "debug",
+        "DEBUG" => "debug",
+        "CRITICAL" => "error",
         "INFO" => "info",
         "WARNING" => "warn",
         "ERROR" => "error",

@@ -121,9 +121,14 @@ impl MonitoringOrchestrator {
         tx: &mpsc::Sender<MonitoringData>,
         force: bool,
     ) {
-        // Obtain analysis result (clone so we can own it for the snapshot).
-        let analysis = match data_manager.get_data(force) {
-            Some(r) => r.clone(),
+        // Obtain analysis result. The data pipeline does blocking file I/O
+        // (walkdir + JSONL parsing), so we use block_in_place to avoid stalling
+        // the tokio executor.
+        let analysis = tokio::task::block_in_place(|| {
+            data_manager.get_data(force).cloned()
+        });
+        let analysis = match analysis {
+            Some(a) => a,
             None => {
                 tracing::warn!("no analysis data available; skipping send");
                 return;
@@ -308,7 +313,7 @@ mod tests {
 
     // ── async: start / abort ──────────────────────────────────────────────
 
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn test_orchestrator_start_and_abort() {
         let dir = tempfile::TempDir::new().unwrap();
         let path = dir.path().to_str().unwrap().to_string();
@@ -323,7 +328,7 @@ mod tests {
 
     // ── async: receives initial snapshot ─────────────────────────────────
 
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn test_orchestrator_sends_initial_snapshot() {
         let dir = tempfile::TempDir::new().unwrap();
         let path = dir.path().to_str().unwrap().to_string();
