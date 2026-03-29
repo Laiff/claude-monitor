@@ -4,6 +4,7 @@
 //! periodic [`MonitoringData`] snapshots through an `mpsc` channel so the TUI
 //! event loop can consume them without any shared mutable state.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use monitor_core::plans::Plans;
@@ -23,8 +24,9 @@ use crate::session_monitor::SessionMonitor;
 /// presentation layer.
 #[derive(Debug, Clone)]
 pub struct MonitoringData {
-    /// Full analysis result from the data pipeline.
-    pub analysis: AnalysisResult,
+    /// Full analysis result from the data pipeline (shared via `Arc` to
+    /// avoid cloning the entire result on every monitoring cycle).
+    pub analysis: Arc<AnalysisResult>,
     /// Token limit for the configured plan (may differ from `analysis` totals).
     pub token_limit: u64,
     /// Canonical plan name (e.g. `"pro"`, `"max5"`).
@@ -124,9 +126,7 @@ impl MonitoringOrchestrator {
         // Obtain analysis result. The data pipeline does blocking file I/O
         // (walkdir + JSONL parsing), so we use block_in_place to avoid stalling
         // the tokio executor.
-        let analysis = tokio::task::block_in_place(|| {
-            data_manager.get_data(force).cloned()
-        });
+        let analysis = tokio::task::block_in_place(|| data_manager.get_data(force));
         let analysis = match analysis {
             Some(a) => a,
             None => {
@@ -243,7 +243,7 @@ mod tests {
     #[test]
     fn test_monitoring_data_structure() {
         let data = MonitoringData {
-            analysis: empty_result(),
+            analysis: Arc::new(empty_result()),
             token_limit: 19_000,
             plan: "pro".to_string(),
             session_id: Some("test-session".to_string()),
@@ -261,7 +261,7 @@ mod tests {
     #[test]
     fn test_monitoring_data_clone() {
         let data = MonitoringData {
-            analysis: empty_result(),
+            analysis: Arc::new(empty_result()),
             token_limit: 88_000,
             plan: "max5".to_string(),
             session_id: None,
@@ -287,7 +287,7 @@ mod tests {
     #[test]
     fn test_monitoring_data_construction() {
         let data = MonitoringData {
-            analysis: empty_result(),
+            analysis: Arc::new(empty_result()),
             token_limit: 19_000,
             plan: "pro".to_string(),
             session_id: None,
@@ -301,7 +301,7 @@ mod tests {
     #[test]
     fn test_monitoring_data_plan_stored() {
         let data = MonitoringData {
-            analysis: empty_result(),
+            analysis: Arc::new(empty_result()),
             token_limit: 88_000,
             plan: "max5".to_string(),
             session_id: None,

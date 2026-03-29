@@ -494,7 +494,7 @@ mod tests {
 
     fn make_monitoring_data_no_active() -> monitor_runtime::orchestrator::MonitoringData {
         monitor_runtime::orchestrator::MonitoringData {
-            analysis: make_empty_analysis(),
+            analysis: std::sync::Arc::new(make_empty_analysis()),
             token_limit: 19_000,
             plan: "pro".to_string(),
             session_id: None,
@@ -557,7 +557,7 @@ mod tests {
         analysis.total_cost = 0.05;
 
         monitor_runtime::orchestrator::MonitoringData {
-            analysis,
+            analysis: std::sync::Arc::new(analysis),
             token_limit: 19_000,
             plan: "pro".to_string(),
             session_id: Some("active-1".to_string()),
@@ -752,7 +752,7 @@ mod tests {
         analysis.blocks = vec![gap_block];
 
         let monitoring_data = monitor_runtime::orchestrator::MonitoringData {
-            analysis,
+            analysis: std::sync::Arc::new(analysis),
             token_limit: 19_000,
             plan: "pro".to_string(),
             session_id: None,

@@ -15,6 +15,8 @@ pub struct SessionInfo {
     pub id: String,
     /// ISO-8601 string of when the session started, if present.
     pub started_at: Option<String>,
+    /// ISO-8601 string of when the session ended, if it has ended.
+    pub ended_at: Option<String>,
     /// Total tokens consumed in this session.
     pub tokens: u64,
     /// Total cost (USD) for this session.
@@ -192,15 +194,23 @@ impl SessionMonitor {
         self.session_history.push(SessionInfo {
             id: session_id.to_string(),
             started_at,
+            ended_at: None,
             tokens,
             cost,
         });
     }
 
     /// Called when the active session ends (no active block found).
-    fn on_session_end(&self) {
+    ///
+    /// Records the current time as `ended_at` on the matching history entry.
+    fn on_session_end(&mut self) {
         if let Some(id) = &self.current_session_id {
             tracing::info!(session_id = %id, "session ended");
+
+            let now = chrono::Utc::now().to_rfc3339();
+            if let Some(entry) = self.session_history.iter_mut().rev().find(|s| s.id == *id) {
+                entry.ended_at = Some(now);
+            }
         }
     }
 }
@@ -372,8 +382,12 @@ mod tests {
         monitor.update(&data2);
         assert!(monitor.current_session_id().is_none());
 
-        // History still contains the session.
+        // History still contains the session with ended_at recorded.
         assert_eq!(monitor.session_count(), 1);
+        assert!(
+            monitor.session_history()[0].ended_at.is_some(),
+            "ended_at should be set when session ends"
+        );
     }
 
     // ── session_history ───────────────────────────────────────────────────

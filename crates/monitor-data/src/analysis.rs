@@ -50,11 +50,14 @@ pub struct AnalysisResult {
 
 /// Run the full analysis pipeline.
 ///
-/// 1. Load usage entries (and raw JSONL) from `data_path`.
+/// 1. Load usage entries (and optionally raw JSONL) from `data_path`.
 /// 2. Build 5-hour session blocks via [`SessionAnalyzer`].
 /// 3. Compute burn rates for active blocks.
-/// 4. Detect limits and attach them to the matching blocks.
+/// 4. When `include_raw` is `true`, detect limits and attach them to blocks.
 /// 5. Return an [`AnalysisResult`].
+///
+/// Set `include_raw` to `false` for views that do not need limit detection
+/// (e.g. daily/monthly tables) to skip parsing the raw JSONL values.
 ///
 /// When `quick_start` is `true` and `hours_back` is `None`, the analysis is
 /// limited to the last 24 hours for a faster startup experience.
@@ -62,6 +65,7 @@ pub fn analyze_usage(
     hours_back: Option<u64>,
     quick_start: bool,
     data_path: Option<&str>,
+    include_raw: bool,
 ) -> AnalysisResult {
     // Apply quick-start override.
     let effective_hours = if quick_start && hours_back.is_none() {
@@ -76,7 +80,7 @@ pub fn analyze_usage(
         data_path,
         effective_hours,
         CostMode::Auto,
-        true, // always include raw for limit detection
+        include_raw,
     );
     let load_time = load_start.elapsed().as_secs_f64();
 
@@ -200,7 +204,7 @@ mod tests {
     #[test]
     fn test_analyze_usage_empty_directory() {
         let dir = TempDir::new().unwrap();
-        let result = analyze_usage(None, false, Some(dir.path().to_str().unwrap()));
+        let result = analyze_usage(None, false, Some(dir.path().to_str().unwrap()), true);
 
         assert!(result.blocks.is_empty());
         assert_eq!(result.entries_count, 0);
@@ -214,7 +218,7 @@ mod tests {
         let line2 = sample_entry("2024-01-15T11:00:00Z", 200, 100, "msg2", "req2");
         write_jsonl(dir.path(), "usage.jsonl", &[&line1, &line2]);
 
-        let result = analyze_usage(None, false, Some(dir.path().to_str().unwrap()));
+        let result = analyze_usage(None, false, Some(dir.path().to_str().unwrap()), true);
 
         assert_eq!(result.entries_count, 2);
         assert!(!result.blocks.is_empty());
@@ -233,7 +237,7 @@ mod tests {
         let recent = sample_entry(&recent_ts, 200, 100, "msg-new", "req-new");
         write_jsonl(dir.path(), "usage.jsonl", &[&old, &recent]);
 
-        let result = analyze_usage(None, true, Some(dir.path().to_str().unwrap()));
+        let result = analyze_usage(None, true, Some(dir.path().to_str().unwrap()), true);
 
         // Only recent entry should be present due to 24h quick_start filter.
         assert_eq!(result.entries_count, 1);
@@ -243,7 +247,7 @@ mod tests {
     #[test]
     fn test_analyze_usage_explicit_hours_back_not_overridden_by_quick_start() {
         let dir = TempDir::new().unwrap();
-        let result = analyze_usage(Some(48), true, Some(dir.path().to_str().unwrap()));
+        let result = analyze_usage(Some(48), true, Some(dir.path().to_str().unwrap()), true);
         // hours_back = 48 should be preserved even with quick_start.
         assert_eq!(result.metadata.hours_analyzed, Some(48));
     }
@@ -254,7 +258,7 @@ mod tests {
         let line = sample_entry("2024-01-15T10:00:00Z", 100, 50, "msg1", "req1");
         write_jsonl(dir.path(), "usage.jsonl", &[&line]);
 
-        let result = analyze_usage(None, false, Some(dir.path().to_str().unwrap()));
+        let result = analyze_usage(None, false, Some(dir.path().to_str().unwrap()), true);
 
         assert!(!result.metadata.generated_at.is_empty());
         assert!(result.metadata.load_time_seconds >= 0.0);
@@ -270,7 +274,7 @@ mod tests {
         let line2 = sample_entry("2024-01-15T11:00:00Z", 200, 100, "msg2", "req2");
         write_jsonl(dir.path(), "usage.jsonl", &[&line1, &line2]);
 
-        let result = analyze_usage(None, false, Some(dir.path().to_str().unwrap()));
+        let result = analyze_usage(None, false, Some(dir.path().to_str().unwrap()), true);
 
         let expected: f64 = result.blocks.iter().map(|b| b.cost_usd).sum();
         assert!((result.total_cost - expected).abs() < 1e-9);
@@ -288,7 +292,7 @@ mod tests {
         .to_string();
         write_jsonl(dir.path(), "usage.jsonl", &[&usage, &limit]);
 
-        let result = analyze_usage(None, false, Some(dir.path().to_str().unwrap()));
+        let result = analyze_usage(None, false, Some(dir.path().to_str().unwrap()), true);
         assert_eq!(result.metadata.limits_detected, 1);
     }
 

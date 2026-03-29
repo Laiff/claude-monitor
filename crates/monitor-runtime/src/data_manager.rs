@@ -6,9 +6,12 @@
 //! up to three fetch attempts with exponential back-off, and graceful fallback
 //! to the previous cache on transient failure.
 
+use std::panic::AssertUnwindSafe;
+use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use monitor_core::error::MonitorError;
 use monitor_data::analysis::{analyze_usage, AnalysisResult};
 
 // ── Defaults ──────────────────────────────────────────────────────────────────
@@ -42,12 +45,13 @@ pub struct DataManager {
     hours_back: u64,
     /// Optional override for the JSONL data directory.
     data_path: Option<String>,
-    /// Most recently fetched analysis result.
-    cache: Option<AnalysisResult>,
+    /// Most recently fetched analysis result (wrapped in `Arc` to avoid
+    /// expensive clones when sharing with the orchestrator channel).
+    cache: Option<Arc<AnalysisResult>>,
     /// When the cache was last populated.
     cache_timestamp: Option<Instant>,
-    /// Human-readable description of the last error encountered.
-    last_error: Option<String>,
+    /// The last error encountered during a fetch attempt.
+    last_error: Option<MonitorError>,
     /// When the last *successful* fetch completed.
     last_successful_fetch: Option<Instant>,
 }
@@ -75,16 +79,19 @@ impl DataManager {
 
     /// Return analysis data, using the cache when it is still valid.
     ///
+    /// Returns an `Arc<AnalysisResult>` so that callers can share the result
+    /// cheaply without cloning the underlying data.
+    ///
     /// When `force_refresh` is `true` the cache is bypassed and a fresh fetch
     /// is always attempted. On fetch failure the previous cache (if any) is
     /// returned as a best-effort fallback.
     ///
     /// The fetch is retried up to [`MAX_RETRY_ATTEMPTS`] times with
     /// exponential back-off (0 ms → 100 ms → 200 ms).
-    pub fn get_data(&mut self, force_refresh: bool) -> Option<&AnalysisResult> {
+    pub fn get_data(&mut self, force_refresh: bool) -> Option<Arc<AnalysisResult>> {
         if !force_refresh && self.is_cache_valid() {
             tracing::debug!("returning cached analysis result");
-            return self.cache.as_ref();
+            return self.cache.clone();
         }
 
         match self.fetch_with_retry() {
@@ -94,17 +101,17 @@ impl DataManager {
                     total_tokens = result.total_tokens,
                     "analysis cache updated"
                 );
-                self.cache = Some(result);
+                let arc = Arc::new(result);
+                self.cache = Some(Arc::clone(&arc));
                 self.cache_timestamp = Some(Instant::now());
                 self.last_successful_fetch = Some(Instant::now());
                 self.last_error = None;
-                self.cache.as_ref()
+                Some(arc)
             }
             Err(e) => {
                 tracing::warn!(error = %e, "fetch failed; falling back to cached data");
                 self.last_error = Some(e);
-                // Return whatever we have, even if stale.
-                self.cache.as_ref()
+                self.cache.clone()
             }
         }
     }
@@ -121,16 +128,16 @@ impl DataManager {
         self.cache_timestamp.map(|ts| ts.elapsed())
     }
 
-    /// Human-readable description of the last fetch error, or `None`.
-    pub fn last_error(&self) -> Option<&str> {
-        self.last_error.as_deref()
+    /// The last fetch error, or `None` if the most recent fetch succeeded.
+    pub fn last_error(&self) -> Option<&MonitorError> {
+        self.last_error.as_ref()
     }
 
     // ── Private helpers ───────────────────────────────────────────────────
 
     /// `true` when the cache holds data that is still within its TTL.
     fn is_cache_valid(&self) -> bool {
-        match (self.cache.as_ref(), self.cache_timestamp) {
+        match (&self.cache, self.cache_timestamp) {
             (Some(_), Some(ts)) => ts.elapsed() < self.cache_ttl,
             _ => false,
         }
@@ -139,11 +146,10 @@ impl DataManager {
     /// Attempt up to [`MAX_RETRY_ATTEMPTS`] fetches with exponential back-off.
     ///
     /// Back-off schedule: attempt 1 → 0 ms, attempt 2 → 100 ms, attempt 3 → 200 ms.
-    fn fetch_with_retry(&mut self) -> Result<AnalysisResult, String> {
-        let mut last_err = String::new();
+    fn fetch_with_retry(&mut self) -> Result<AnalysisResult, MonitorError> {
+        let mut last_err = MonitorError::AnalysisPanic("no attempts made".to_string());
 
         for attempt in 0..MAX_RETRY_ATTEMPTS {
-            // Exponential back-off: 0, 100, 200 ms.
             if attempt > 0 {
                 let sleep_ms = (attempt as u64) * 100;
                 tracing::debug!(attempt, sleep_ms, "retrying fetch after back-off");
@@ -163,21 +169,20 @@ impl DataManager {
     }
 
     /// Call the analysis pipeline with this manager's configuration.
-    fn fetch_fresh(&self) -> Result<AnalysisResult, String> {
-        // analyze_usage is infallible by design; any I/O issues surface as
-        // empty results rather than panics, so we wrap in a catch-unwind for
-        // maximum robustness.
-        let result = std::panic::catch_unwind(|| {
-            analyze_usage(Some(self.hours_back), false, self.data_path.as_deref())
-        })
+    fn fetch_fresh(&self) -> Result<AnalysisResult, MonitorError> {
+        let hours_back = self.hours_back;
+        let data_path = self.data_path.clone();
+        std::panic::catch_unwind(AssertUnwindSafe(move || {
+            analyze_usage(Some(hours_back), false, data_path.as_deref(), true)
+        }))
         .map_err(|e| {
-            format!(
-                "analyze_usage panicked: {:?}",
-                e.downcast_ref::<&str>().unwrap_or(&"unknown panic")
-            )
-        })?;
-
-        Ok(result)
+            let msg = e
+                .downcast_ref::<&str>()
+                .map(|s| (*s).to_string())
+                .or_else(|| e.downcast_ref::<String>().cloned())
+                .unwrap_or_else(|| "unknown panic".to_string());
+            MonitorError::AnalysisPanic(msg)
+        })
     }
 }
 

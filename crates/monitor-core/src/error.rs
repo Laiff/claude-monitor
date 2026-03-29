@@ -36,6 +36,10 @@ pub enum MonitorError {
     #[error("No JSONL files found in {0}")]
     NoDataFiles(PathBuf),
 
+    /// The analysis pipeline panicked unexpectedly.
+    #[error("Analysis panicked: {0}")]
+    AnalysisPanic(String),
+
     /// An error originating from the terminal / TUI layer.
     #[error("Terminal error: {0}")]
     Terminal(String),

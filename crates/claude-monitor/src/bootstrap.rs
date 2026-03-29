@@ -1,6 +1,12 @@
 use std::path::PathBuf;
 use tracing_subscriber::{fmt, prelude::*, EnvFilter};
 
+/// Guard returned by [`setup_logging`] when file logging is active.
+///
+/// The file appender flushes on drop, so the caller must hold this guard alive
+/// for the lifetime of the application (typically in `main`).
+pub type LogGuard = Option<tracing_appender::non_blocking::WorkerGuard>;
+
 // ── Directory bootstrap ────────────────────────────────────────────────────────
 
 /// Ensure the standard `~/.claude-monitor/` directory hierarchy exists.
@@ -32,10 +38,53 @@ pub(crate) fn ensure_directories_in(home: &std::path::Path) -> anyhow::Result<()
 /// `log_level` is mapped to a [`tracing_subscriber::EnvFilter`] directive.
 /// Falls back to `"info"` if the level string is not recognised.
 ///
-/// The `log_file` parameter is accepted for forward-compatibility but file
-/// logging is not yet wired – all output currently goes to stderr.
-pub fn setup_logging(log_level: &str, _log_file: Option<&PathBuf>) -> anyhow::Result<()> {
-    // Map Python log-level names to tracing level names (tracing uses lowercase).
+/// When `log_file` is provided, a non-blocking file appender is created that
+/// writes to the given path (the parent directory must exist). The returned
+/// [`LogGuard`] **must** be held alive for the lifetime of the process;
+/// dropping it flushes and shuts down the file writer. When `log_file` is
+/// `None`, all output goes to stderr and the guard is `None`.
+pub fn setup_logging(log_level: &str, log_file: Option<&PathBuf>) -> anyhow::Result<LogGuard> {
+    let filter = build_filter(log_level);
+
+    let stderr_layer = fmt::layer().with_target(false).with_thread_ids(false);
+
+    if let Some(path) = log_file {
+        let directory = path.parent().unwrap_or_else(|| std::path::Path::new("."));
+        let file_name = path
+            .file_name()
+            .unwrap_or_else(|| std::ffi::OsStr::new("claude-monitor.log"));
+
+        let file_appender = tracing_appender::rolling::never(directory, file_name);
+        let (non_blocking, guard) = tracing_appender::non_blocking(file_appender);
+
+        let file_layer = fmt::layer()
+            .with_target(false)
+            .with_thread_ids(false)
+            .with_ansi(false)
+            .with_writer(non_blocking);
+
+        tracing_subscriber::registry()
+            .with(filter)
+            .with(stderr_layer)
+            .with(file_layer)
+            .init();
+
+        Ok(Some(guard))
+    } else {
+        tracing_subscriber::registry()
+            .with(filter)
+            .with(stderr_layer)
+            .init();
+
+        Ok(None)
+    }
+}
+
+/// Build an [`EnvFilter`] from a user-supplied log level string.
+///
+/// Maps common level names (including Python-style `CRITICAL`, `WARNING`) to
+/// their tracing equivalents and falls back to `"info"` on unrecognised input.
+fn build_filter(log_level: &str) -> EnvFilter {
     let upper = log_level.to_uppercase();
     let normalised = match upper.as_str() {
         "DEBUG" => "debug",
@@ -45,17 +94,7 @@ pub fn setup_logging(log_level: &str, _log_file: Option<&PathBuf>) -> anyhow::Re
         "ERROR" => "error",
         other => other,
     };
-
-    let filter = EnvFilter::try_new(normalised).unwrap_or_else(|_| EnvFilter::new("info"));
-
-    let subscriber = fmt::layer().with_target(false).with_thread_ids(false);
-
-    tracing_subscriber::registry()
-        .with(filter)
-        .with(subscriber)
-        .init();
-
-    Ok(())
+    EnvFilter::try_new(normalised).unwrap_or_else(|_| EnvFilter::new("info"))
 }
 
 // ── Data-path discovery ────────────────────────────────────────────────────────

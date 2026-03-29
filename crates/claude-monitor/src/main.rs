@@ -13,7 +13,7 @@ async fn main() -> Result<()> {
     let settings = Settings::load_with_last_used();
 
     bootstrap::ensure_directories()?;
-    bootstrap::setup_logging(&settings.log_level, settings.log_file.as_ref())?;
+    let _log_guard = bootstrap::setup_logging(&settings.log_level, settings.log_file.as_ref())?;
 
     tracing::info!("Claude Monitor v{} starting", env!("CARGO_PKG_VERSION"));
     tracing::info!(
@@ -67,7 +67,7 @@ async fn main() -> Result<()> {
             let data_path_str = data_path.map(|p| p.to_string_lossy().to_string());
 
             // Run the full analysis pipeline to get all session blocks.
-            let analysis = analyze_usage(None, false, data_path_str.as_deref());
+            let analysis = analyze_usage(None, false, data_path_str.as_deref(), false);
 
             // Aggregate the blocks into per-period rows.
             let periods = UsageAggregator::aggregate_from_blocks(&analysis.blocks, &settings.view);

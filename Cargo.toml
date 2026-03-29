@@ -28,6 +28,7 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 iana-time-zone = "0.1"
 regex = "1.11"
 tracing = "0.1"
+tracing-appender = "0.2"
 walkdir = "2.5"
 tempfile = "3.0"
 monitor-core = { path = "crates/monitor-core" }
