@@ -61,6 +61,17 @@ pub struct AnalysisResult {
 ///
 /// When `quick_start` is `true` and `hours_back` is `None`, the analysis is
 /// limited to the last 24 hours for a faster startup experience.
+///
+/// # Examples
+///
+/// ```
+/// use monitor_data::analysis::analyze_usage;
+///
+/// // Analyse last 48 hours from a custom directory.
+/// let result = analyze_usage(Some(48), false, Some("/tmp/empty"), false);
+/// assert_eq!(result.entries_count, 0); // empty dir → no entries
+/// assert!(result.blocks.is_empty());
+/// ```
 pub fn analyze_usage(
     hours_back: Option<u64>,
     quick_start: bool,

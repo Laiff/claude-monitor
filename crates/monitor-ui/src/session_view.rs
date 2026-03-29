@@ -197,6 +197,19 @@ fn progress_row<'a>(
 ///
 /// Everything is drawn as a single [`Paragraph`] whose lines are built to
 /// exactly match the Python reference output.
+///
+/// # Examples
+///
+/// ```no_run
+/// use monitor_ui::session_view::{render_session_view, SessionViewData};
+/// use monitor_ui::themes::Theme;
+/// use ratatui::layout::Rect;
+///
+/// // In a real app, `frame` comes from `Terminal::draw()`.
+/// // let data = SessionViewData { plan: "pro".into(), /* ... */ };
+/// // let theme = Theme::default();
+/// // render_session_view(&mut frame, area, &data, &theme);
+/// ```
 pub fn render_session_view(frame: &mut Frame, area: Rect, data: &SessionViewData, theme: &Theme) {
     let lines = build_session_lines(data, theme);
     let paragraph = Paragraph::new(Text::from(lines));

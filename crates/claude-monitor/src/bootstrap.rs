@@ -177,4 +177,22 @@ mod tests {
         let path = discover_data_path_from(tmp.path());
         assert_eq!(path, Some(projects));
     }
+
+    #[test]
+    fn test_discover_data_path_dot_claude_wins_over_dot_config() {
+        let tmp = TempDir::new().expect("tempdir");
+
+        // Create both candidate directories.
+        let dot_claude = tmp.path().join(".claude").join("projects");
+        let dot_config = tmp.path().join(".config").join("claude").join("projects");
+        std::fs::create_dir_all(&dot_claude).expect("create .claude/projects");
+        std::fs::create_dir_all(&dot_config).expect("create .config/claude/projects");
+
+        let path = discover_data_path_from(tmp.path());
+        assert_eq!(
+            path,
+            Some(dot_claude),
+            "~/.claude/projects/ must take priority over ~/.config/claude/projects/"
+        );
+    }
 }

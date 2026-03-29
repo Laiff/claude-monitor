@@ -25,6 +25,34 @@ pub const DEFAULT_HOURS_BACK: u64 = 192;
 /// Maximum number of fetch attempts before giving up and returning stale data.
 const MAX_RETRY_ATTEMPTS: u32 = 3;
 
+// ── AnalysisFetcher trait ────────────────────────────────────────────────────
+
+/// Abstraction over the analysis pipeline fetch, enabling mock injection in tests.
+pub trait AnalysisFetcher {
+    fn fetch(&self, hours_back: u64, data_path: Option<&str>) -> Result<AnalysisResult, MonitorError>;
+}
+
+/// Default fetcher that calls the real [`analyze_usage`] pipeline with
+/// panic-catching.
+pub struct DefaultFetcher;
+
+impl AnalysisFetcher for DefaultFetcher {
+    fn fetch(&self, hours_back: u64, data_path: Option<&str>) -> Result<AnalysisResult, MonitorError> {
+        let data_path = data_path.map(|s| s.to_string());
+        std::panic::catch_unwind(AssertUnwindSafe(move || {
+            analyze_usage(Some(hours_back), false, data_path.as_deref(), true)
+        }))
+        .map_err(|e| {
+            let msg = e
+                .downcast_ref::<&str>()
+                .map(|s| (*s).to_string())
+                .or_else(|| e.downcast_ref::<String>().cloned())
+                .unwrap_or_else(|| "unknown panic".to_string());
+            MonitorError::AnalysisPanic(msg)
+        })
+    }
+}
+
 // ── DataManager ───────────────────────────────────────────────────────────────
 
 /// TTL-cached wrapper around the full analysis pipeline.
@@ -38,7 +66,9 @@ const MAX_RETRY_ATTEMPTS: u32 = 3;
 ///     println!("total tokens: {}", result.total_tokens);
 /// }
 /// ```
-pub struct DataManager {
+pub struct DataManager<F: AnalysisFetcher = DefaultFetcher> {
+    /// The fetcher used to obtain fresh analysis results.
+    fetcher: F,
     /// Maximum age of cached data before it is considered stale.
     cache_ttl: Duration,
     /// Hours of history to analyse on each fresh fetch.
@@ -57,14 +87,27 @@ pub struct DataManager {
 }
 
 impl DataManager {
-    /// Create a new manager.
+    /// Create a new manager with the default analysis fetcher.
     ///
     /// # Parameters
     /// - `cache_ttl_secs` – seconds before cached data is considered stale.
     /// - `hours_back`     – look-back window forwarded to `analyze_usage`.
     /// - `data_path`      – optional path override for JSONL discovery.
     pub fn new(cache_ttl_secs: u64, hours_back: u64, data_path: Option<String>) -> Self {
+        Self::with_fetcher(cache_ttl_secs, hours_back, data_path, DefaultFetcher)
+    }
+}
+
+impl<F: AnalysisFetcher> DataManager<F> {
+    /// Create a manager with a custom [`AnalysisFetcher`] implementation.
+    pub fn with_fetcher(
+        cache_ttl_secs: u64,
+        hours_back: u64,
+        data_path: Option<String>,
+        fetcher: F,
+    ) -> Self {
         Self {
+            fetcher,
             cache_ttl: Duration::from_secs(cache_ttl_secs),
             hours_back,
             data_path,
@@ -168,21 +211,9 @@ impl DataManager {
         Err(last_err)
     }
 
-    /// Call the analysis pipeline with this manager's configuration.
+    /// Call the fetcher with this manager's configuration.
     fn fetch_fresh(&self) -> Result<AnalysisResult, MonitorError> {
-        let hours_back = self.hours_back;
-        let data_path = self.data_path.clone();
-        std::panic::catch_unwind(AssertUnwindSafe(move || {
-            analyze_usage(Some(hours_back), false, data_path.as_deref(), true)
-        }))
-        .map_err(|e| {
-            let msg = e
-                .downcast_ref::<&str>()
-                .map(|s| (*s).to_string())
-                .or_else(|| e.downcast_ref::<String>().cloned())
-                .unwrap_or_else(|| "unknown panic".to_string());
-            MonitorError::AnalysisPanic(msg)
-        })
+        self.fetcher.fetch(self.hours_back, self.data_path.as_deref())
     }
 }
 
@@ -191,6 +222,8 @@ impl DataManager {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use monitor_data::analysis::AnalysisMetadata;
+    use std::sync::atomic::{AtomicU32, Ordering};
     use std::time::Duration;
 
     /// Helper: create a DataManager pointing at a non-existent path so that
@@ -200,15 +233,7 @@ mod tests {
     fn make_manager(ttl_secs: u64) -> DataManager {
         let dir = tempfile::TempDir::new().expect("temp dir");
         let path = dir.path().to_str().unwrap().to_string();
-        // Keep `dir` alive until after the manager is constructed by passing
-        // the path string; the directory will be dropped when `dir` goes out
-        // of scope at the end of each test, but the string path is already
-        // captured.
         let mgr = DataManager::new(ttl_secs, 24, Some(path));
-        // Intentionally *not* holding `dir` here — the directory exists for
-        // the duration of the test function's stack frame via the caller.
-        // Actually we need the dir to stay alive, so return it too.
-        // We work around this by using a path we control explicitly below.
         drop(dir);
         mgr
     }
@@ -221,6 +246,91 @@ mod tests {
         let path = dir.path().to_str().unwrap().to_string();
         let mgr = DataManager::new(ttl_secs, 24, Some(path));
         (mgr, dir)
+    }
+
+    fn empty_result() -> AnalysisResult {
+        AnalysisResult {
+            blocks: vec![],
+            metadata: AnalysisMetadata {
+                generated_at: "2024-01-01T00:00:00Z".to_string(),
+                hours_analyzed: Some(24),
+                entries_processed: 0,
+                blocks_created: 0,
+                limits_detected: 0,
+                load_time_seconds: 0.0,
+                transform_time_seconds: 0.0,
+            },
+            entries_count: 0,
+            total_tokens: 0,
+            total_cost: 0.0,
+        }
+    }
+
+    // ── Mock fetcher for retry/backoff testing ────────────────────────────
+
+    /// A mock fetcher that fails `fail_count` times, then succeeds.
+    struct FailThenSucceedFetcher {
+        fail_count: u32,
+        call_count: Arc<AtomicU32>,
+    }
+
+    impl FailThenSucceedFetcher {
+        fn new(fail_count: u32) -> (Self, Arc<AtomicU32>) {
+            let call_count = Arc::new(AtomicU32::new(0));
+            (
+                Self {
+                    fail_count,
+                    call_count: Arc::clone(&call_count),
+                },
+                call_count,
+            )
+        }
+    }
+
+    impl AnalysisFetcher for FailThenSucceedFetcher {
+        fn fetch(
+            &self,
+            _hours_back: u64,
+            _data_path: Option<&str>,
+        ) -> Result<AnalysisResult, MonitorError> {
+            let n = self.call_count.fetch_add(1, Ordering::SeqCst);
+            if n < self.fail_count {
+                Err(MonitorError::AnalysisPanic(format!(
+                    "mock failure #{}",
+                    n + 1
+                )))
+            } else {
+                Ok(empty_result())
+            }
+        }
+    }
+
+    /// A mock fetcher that always fails.
+    struct AlwaysFailFetcher {
+        call_count: Arc<AtomicU32>,
+    }
+
+    impl AlwaysFailFetcher {
+        fn new() -> (Self, Arc<AtomicU32>) {
+            let call_count = Arc::new(AtomicU32::new(0));
+            (
+                Self {
+                    call_count: Arc::clone(&call_count),
+                },
+                call_count,
+            )
+        }
+    }
+
+    impl AnalysisFetcher for AlwaysFailFetcher {
+        fn fetch(
+            &self,
+            _hours_back: u64,
+            _data_path: Option<&str>,
+        ) -> Result<AnalysisResult, MonitorError> {
+            self.call_count.fetch_add(1, Ordering::SeqCst);
+            Err(MonitorError::AnalysisPanic("always fails".to_string()))
+        }
     }
 
     // ── cache miss on first call ──────────────────────────────────────────
@@ -343,5 +453,96 @@ mod tests {
         assert!(mgr.cache.is_none());
         assert_eq!(mgr.hours_back, 24);
         assert_eq!(mgr.cache_ttl, Duration::from_secs(30));
+    }
+
+    // ── Retry/backoff: succeed after N failures ──────────────────────────
+
+    #[test]
+    fn test_retry_succeeds_after_failures() {
+        let (fetcher, call_count) = FailThenSucceedFetcher::new(2);
+        let mut mgr = DataManager::with_fetcher(30, 24, None, fetcher);
+
+        let result = mgr.get_data(false);
+        assert!(result.is_some(), "should succeed after 2 failures + 1 success");
+        assert_eq!(call_count.load(Ordering::SeqCst), 3, "expected 3 fetch attempts");
+        assert!(mgr.last_error().is_none(), "error should be cleared on success");
+    }
+
+    #[test]
+    fn test_retry_succeeds_on_first_attempt() {
+        let (fetcher, call_count) = FailThenSucceedFetcher::new(0);
+        let mut mgr = DataManager::with_fetcher(30, 24, None, fetcher);
+
+        let result = mgr.get_data(false);
+        assert!(result.is_some());
+        assert_eq!(call_count.load(Ordering::SeqCst), 1, "should succeed on first attempt");
+    }
+
+    // ── Retry/backoff: all attempts fail ─────────────────────────────────
+
+    #[test]
+    fn test_retry_all_attempts_fail_returns_none() {
+        let (fetcher, call_count) = AlwaysFailFetcher::new();
+        let mut mgr = DataManager::with_fetcher(30, 24, None, fetcher);
+
+        let result = mgr.get_data(false);
+        assert!(result.is_none(), "should return None when all retries fail and no cache");
+        assert_eq!(
+            call_count.load(Ordering::SeqCst),
+            MAX_RETRY_ATTEMPTS,
+            "should attempt exactly MAX_RETRY_ATTEMPTS times"
+        );
+        assert!(mgr.last_error().is_some(), "should record the last error");
+    }
+
+    #[test]
+    fn test_retry_all_fail_falls_back_to_stale_cache() {
+        let (fetcher, call_count) = FailThenSucceedFetcher::new(0);
+        let mut mgr = DataManager::with_fetcher(0, 24, None, fetcher);
+
+        // Populate cache with a successful fetch.
+        let first = mgr.get_data(false);
+        assert!(first.is_some());
+        assert_eq!(call_count.load(Ordering::SeqCst), 1);
+
+        // Now swap to an always-failing fetcher by creating a new manager
+        // that already has a cache entry. We can test via a different approach:
+        // use TTL=0 so cache is always stale, but the fallback should still
+        // return the cached value.
+        let (failing_fetcher, fail_count) = AlwaysFailFetcher::new();
+        let mut failing_mgr = DataManager::with_fetcher(0, 24, None, failing_fetcher);
+
+        // Manually seed the cache from the previous result.
+        failing_mgr.cache = first.clone();
+        failing_mgr.cache_timestamp = Some(Instant::now());
+
+        // Now get_data with TTL=0 (stale) + always-failing fetcher = fallback to cache.
+        let fallback = failing_mgr.get_data(false);
+        assert!(fallback.is_some(), "should fall back to stale cache");
+        assert_eq!(fail_count.load(Ordering::SeqCst), MAX_RETRY_ATTEMPTS);
+        assert!(failing_mgr.last_error().is_some());
+    }
+
+    // ── Retry/backoff: timing ────────────────────────────────────────────
+
+    #[test]
+    fn test_retry_backoff_timing() {
+        let (fetcher, call_count) = FailThenSucceedFetcher::new(2);
+        let mut mgr = DataManager::with_fetcher(30, 24, None, fetcher);
+
+        let start = Instant::now();
+        let result = mgr.get_data(false);
+        let elapsed = start.elapsed();
+
+        assert!(result.is_some());
+        assert_eq!(call_count.load(Ordering::SeqCst), 3);
+
+        // Backoff: attempt 1 → 0ms, attempt 2 → 100ms, attempt 3 → 200ms.
+        // Total minimum backoff = 100 + 200 = 300ms.
+        assert!(
+            elapsed >= Duration::from_millis(250),
+            "expected >= 250ms of backoff, got {:?}",
+            elapsed
+        );
     }
 }

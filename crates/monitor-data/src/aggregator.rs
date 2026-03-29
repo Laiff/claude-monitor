@@ -82,6 +82,33 @@ impl AggregatedPeriod {
 // ── UsageAggregator ───────────────────────────────────────────────────────────
 
 /// Stateless helper that groups usage entries by time period.
+///
+/// # Examples
+///
+/// ```
+/// use monitor_core::models::UsageEntry;
+/// use monitor_data::aggregator::UsageAggregator;
+/// use chrono::{DateTime, Utc};
+///
+/// let entry = UsageEntry {
+///     timestamp: DateTime::parse_from_rfc3339("2024-01-15T10:00:00Z")
+///         .unwrap()
+///         .with_timezone(&Utc),
+///     input_tokens: 100,
+///     output_tokens: 50,
+///     cache_creation_tokens: 0,
+///     cache_read_tokens: 0,
+///     cost_usd: 0.01,
+///     model: "claude-3-5-sonnet".to_string(),
+///     message_id: "msg1".to_string(),
+///     request_id: "req1".to_string(),
+/// };
+///
+/// let daily = UsageAggregator::aggregate_daily(&[entry]);
+/// assert_eq!(daily.len(), 1);
+/// assert_eq!(daily[0].period_key, "2024-01-15");
+/// assert_eq!(daily[0].stats.count, 1);
+/// ```
 pub struct UsageAggregator;
 
 impl UsageAggregator {

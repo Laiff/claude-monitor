@@ -1,0 +1,4 @@
+{"timestamp":"2024-01-15T10:00:00Z","input_tokens":1000,"output_tokens":500,"model":"claude-3-5-sonnet-20241022","message_id":"msg-100","requestId":"req-100","costUSD":0.01}
+{"type":"system","timestamp":"2024-01-15T10:30:00Z","content":"You have hit a rate limit. Please wait."}
+{"timestamp":"2024-01-15T11:00:00Z","input_tokens":2000,"output_tokens":1000,"model":"claude-3-5-sonnet-20241022","message_id":"msg-101","requestId":"req-101","costUSD":0.02}
+{"type":"system","timestamp":"2024-01-15T12:00:00Z","content":"Opus rate limit exceeded. Please wait 30 minutes."}
