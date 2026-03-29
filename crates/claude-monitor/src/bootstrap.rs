@@ -11,6 +11,13 @@ use tracing_subscriber::{fmt, prelude::*, EnvFilter};
 /// - `~/.claude-monitor/cache/`
 pub fn ensure_directories() -> anyhow::Result<()> {
     let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("."));
+    ensure_directories_in(&home)
+}
+
+/// Create the `~/.claude-monitor/` directory hierarchy under the given `home` root.
+///
+/// This is the testable inner implementation of [`ensure_directories`].
+pub(crate) fn ensure_directories_in(home: &std::path::Path) -> anyhow::Result<()> {
     let monitor_dir = home.join(".claude-monitor");
     std::fs::create_dir_all(&monitor_dir)?;
     std::fs::create_dir_all(monitor_dir.join("logs"))?;
@@ -61,6 +68,13 @@ pub fn setup_logging(log_level: &str, _log_file: Option<&PathBuf>) -> anyhow::Re
 /// Returns `None` when neither path exists.
 pub fn discover_data_path() -> Option<PathBuf> {
     let home = dirs::home_dir()?;
+    discover_data_path_from(&home)
+}
+
+/// Locate the Claude AI data directory under the given `home` root.
+///
+/// This is the testable inner implementation of [`discover_data_path`].
+pub(crate) fn discover_data_path_from(home: &std::path::Path) -> Option<PathBuf> {
     let candidates = [
         home.join(".claude").join("projects"),
         home.join(".config").join("claude").join("projects"),
@@ -81,19 +95,7 @@ mod tests {
     fn test_ensure_directories() {
         let tmp = TempDir::new().expect("tempdir");
 
-        // Override HOME so that dirs::home_dir() resolves to our temp dir.
-        let original_home = std::env::var_os("HOME");
-        std::env::set_var("HOME", tmp.path());
-
-        let result = ensure_directories();
-
-        // Restore HOME.
-        match original_home {
-            Some(v) => std::env::set_var("HOME", v),
-            None => std::env::remove_var("HOME"),
-        }
-
-        result.expect("ensure_directories should succeed");
+        ensure_directories_in(tmp.path()).expect("ensure_directories should succeed");
 
         let monitor_dir = tmp.path().join(".claude-monitor");
         assert!(monitor_dir.is_dir(), ".claude-monitor dir must exist");
@@ -109,19 +111,7 @@ mod tests {
     #[test]
     fn test_discover_data_path_returns_none_when_absent() {
         let tmp = TempDir::new().expect("tempdir");
-
-        // Point HOME at a directory that has neither candidate path.
-        let original_home = std::env::var_os("HOME");
-        std::env::set_var("HOME", tmp.path());
-
-        let path = discover_data_path();
-
-        // Restore HOME.
-        match original_home {
-            Some(v) => std::env::set_var("HOME", v),
-            None => std::env::remove_var("HOME"),
-        }
-
+        let path = discover_data_path_from(tmp.path());
         assert!(
             path.is_none(),
             "should return None when neither path exists"
@@ -134,36 +124,17 @@ mod tests {
         let projects = tmp.path().join(".claude").join("projects");
         std::fs::create_dir_all(&projects).expect("create projects dir");
 
-        let original_home = std::env::var_os("HOME");
-        std::env::set_var("HOME", tmp.path());
-
-        let path = discover_data_path();
-
-        match original_home {
-            Some(v) => std::env::set_var("HOME", v),
-            None => std::env::remove_var("HOME"),
-        }
-
+        let path = discover_data_path_from(tmp.path());
         assert_eq!(path, Some(projects));
     }
 
     #[test]
     fn test_discover_data_path_finds_dot_config_claude() {
         let tmp = TempDir::new().expect("tempdir");
-        // Create only the .config/claude/projects path (not the .claude one).
         let projects = tmp.path().join(".config").join("claude").join("projects");
         std::fs::create_dir_all(&projects).expect("create projects dir");
 
-        let original_home = std::env::var_os("HOME");
-        std::env::set_var("HOME", tmp.path());
-
-        let path = discover_data_path();
-
-        match original_home {
-            Some(v) => std::env::set_var("HOME", v),
-            None => std::env::remove_var("HOME"),
-        }
-
+        let path = discover_data_path_from(tmp.path());
         assert_eq!(path, Some(projects));
     }
 }
