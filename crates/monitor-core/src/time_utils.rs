@@ -261,7 +261,7 @@ pub fn format_display_time(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::TimeZone as _;
+    use chrono::{TimeZone as _, Timelike};
 
     // ── TimezoneHandler::validate_timezone ───────────────────────────────────
 
@@ -438,7 +438,3 @@ mod tests {
         assert!(!tz.is_empty(), "system timezone should not be empty");
     }
 }
-
-// Re-export chrono items used in tests.
-#[allow(unused_imports)]
-use chrono::{Datelike, Timelike};

@@ -29,7 +29,11 @@ const MAX_RETRY_ATTEMPTS: u32 = 3;
 
 /// Abstraction over the analysis pipeline fetch, enabling mock injection in tests.
 pub trait AnalysisFetcher {
-    fn fetch(&self, hours_back: u64, data_path: Option<&str>) -> Result<AnalysisResult, MonitorError>;
+    fn fetch(
+        &self,
+        hours_back: u64,
+        data_path: Option<&str>,
+    ) -> Result<AnalysisResult, MonitorError>;
 }
 
 /// Default fetcher that calls the real [`analyze_usage`] pipeline with
@@ -37,7 +41,11 @@ pub trait AnalysisFetcher {
 pub struct DefaultFetcher;
 
 impl AnalysisFetcher for DefaultFetcher {
-    fn fetch(&self, hours_back: u64, data_path: Option<&str>) -> Result<AnalysisResult, MonitorError> {
+    fn fetch(
+        &self,
+        hours_back: u64,
+        data_path: Option<&str>,
+    ) -> Result<AnalysisResult, MonitorError> {
         let data_path = data_path.map(|s| s.to_string());
         std::panic::catch_unwind(AssertUnwindSafe(move || {
             analyze_usage(Some(hours_back), false, data_path.as_deref(), true)
@@ -213,7 +221,8 @@ impl<F: AnalysisFetcher> DataManager<F> {
 
     /// Call the fetcher with this manager's configuration.
     fn fetch_fresh(&self) -> Result<AnalysisResult, MonitorError> {
-        self.fetcher.fetch(self.hours_back, self.data_path.as_deref())
+        self.fetcher
+            .fetch(self.hours_back, self.data_path.as_deref())
     }
 }
 
@@ -463,9 +472,19 @@ mod tests {
         let mut mgr = DataManager::with_fetcher(30, 24, None, fetcher);
 
         let result = mgr.get_data(false);
-        assert!(result.is_some(), "should succeed after 2 failures + 1 success");
-        assert_eq!(call_count.load(Ordering::SeqCst), 3, "expected 3 fetch attempts");
-        assert!(mgr.last_error().is_none(), "error should be cleared on success");
+        assert!(
+            result.is_some(),
+            "should succeed after 2 failures + 1 success"
+        );
+        assert_eq!(
+            call_count.load(Ordering::SeqCst),
+            3,
+            "expected 3 fetch attempts"
+        );
+        assert!(
+            mgr.last_error().is_none(),
+            "error should be cleared on success"
+        );
     }
 
     #[test]
@@ -475,7 +494,11 @@ mod tests {
 
         let result = mgr.get_data(false);
         assert!(result.is_some());
-        assert_eq!(call_count.load(Ordering::SeqCst), 1, "should succeed on first attempt");
+        assert_eq!(
+            call_count.load(Ordering::SeqCst),
+            1,
+            "should succeed on first attempt"
+        );
     }
 
     // ── Retry/backoff: all attempts fail ─────────────────────────────────
@@ -486,7 +509,10 @@ mod tests {
         let mut mgr = DataManager::with_fetcher(30, 24, None, fetcher);
 
         let result = mgr.get_data(false);
-        assert!(result.is_none(), "should return None when all retries fail and no cache");
+        assert!(
+            result.is_none(),
+            "should return None when all retries fail and no cache"
+        );
         assert_eq!(
             call_count.load(Ordering::SeqCst),
             MAX_RETRY_ATTEMPTS,

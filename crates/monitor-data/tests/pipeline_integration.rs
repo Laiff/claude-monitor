@@ -35,12 +35,8 @@ fn test_full_pipeline_from_fixture() {
     );
 
     // Step 2: Load and parse entries.
-    let (entries, _) = load_usage_entries(
-        Some(fixture.to_str().unwrap()),
-        None,
-        CostMode::Auto,
-        false,
-    );
+    let (entries, _) =
+        load_usage_entries(Some(fixture.to_str().unwrap()), None, CostMode::Auto, false);
     assert!(
         !entries.is_empty(),
         "expected entries from fixture JSONL files"
@@ -144,12 +140,8 @@ fn test_analyze_usage_detects_limits_from_fixture() {
 fn test_pipeline_tracks_multiple_models() {
     let fixture = fixtures_dir();
 
-    let (entries, _) = load_usage_entries(
-        Some(fixture.to_str().unwrap()),
-        None,
-        CostMode::Auto,
-        false,
-    );
+    let (entries, _) =
+        load_usage_entries(Some(fixture.to_str().unwrap()), None, CostMode::Auto, false);
 
     let analyzer = SessionAnalyzer::new(5);
     let blocks = analyzer.transform_to_blocks(&entries);
@@ -174,12 +166,8 @@ fn test_pipeline_tracks_multiple_models() {
 fn test_monthly_aggregation_from_fixture() {
     let fixture = fixtures_dir();
 
-    let (entries, _) = load_usage_entries(
-        Some(fixture.to_str().unwrap()),
-        None,
-        CostMode::Auto,
-        false,
-    );
+    let (entries, _) =
+        load_usage_entries(Some(fixture.to_str().unwrap()), None, CostMode::Auto, false);
 
     let monthly = UsageAggregator::aggregate_monthly(&entries);
     assert!(!monthly.is_empty());
@@ -223,12 +211,8 @@ fn test_deduplication_across_fixture_files() {
 fn test_gap_blocks_inserted_for_long_breaks() {
     let fixture = fixtures_dir();
 
-    let (entries, _) = load_usage_entries(
-        Some(fixture.to_str().unwrap()),
-        None,
-        CostMode::Auto,
-        false,
-    );
+    let (entries, _) =
+        load_usage_entries(Some(fixture.to_str().unwrap()), None, CostMode::Auto, false);
 
     let analyzer = SessionAnalyzer::new(5);
     let blocks = analyzer.transform_to_blocks(&entries);
@@ -244,6 +228,9 @@ fn test_gap_blocks_inserted_for_long_breaks() {
 
     for gap in &gap_blocks {
         assert!(gap.entries.is_empty(), "gap blocks must have no entries");
-        assert!(gap.id.starts_with("gap-"), "gap block ID must start with 'gap-'");
+        assert!(
+            gap.id.starts_with("gap-"),
+            "gap block ID must start with 'gap-'"
+        );
     }
 }

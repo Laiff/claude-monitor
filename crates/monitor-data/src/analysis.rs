@@ -87,12 +87,8 @@ pub fn analyze_usage(
 
     // ── Step 1: Load entries ──────────────────────────────────────────────────
     let load_start = std::time::Instant::now();
-    let (entries, raw_entries) = load_usage_entries(
-        data_path,
-        effective_hours,
-        CostMode::Auto,
-        include_raw,
-    );
+    let (entries, raw_entries) =
+        load_usage_entries(data_path, effective_hours, CostMode::Auto, include_raw);
     let load_time = load_start.elapsed().as_secs_f64();
 
     // ── Step 2: Build blocks ──────────────────────────────────────────────────

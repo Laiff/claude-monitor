@@ -39,6 +39,13 @@ ratatui = "0.30.0"
 crossterm = "0.29.0"
 unicode-width = "0.2"
 
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+approx_constant = "allow"
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+
 [profile.release]
 lto = true
 strip = true

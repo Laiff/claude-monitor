@@ -254,6 +254,7 @@ impl DataConverter {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use chrono::{Datelike, Timelike};
     use serde_json::json;
 
     // ── TimestampProcessor ───────────────────────────────────────────────────
@@ -486,7 +487,3 @@ mod tests {
         );
     }
 }
-
-// Re-export chrono items used in tests for brevity.
-#[allow(unused_imports)]
-use chrono::{Datelike, Timelike};

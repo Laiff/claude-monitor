@@ -2,6 +2,10 @@
 name = "monitor-data"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
 
 [dependencies]
 monitor-core = { path = "../monitor-core" }

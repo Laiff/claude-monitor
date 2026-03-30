@@ -41,13 +41,45 @@ crates/
 
 Dependencies flow downward: `claude-monitor` → `monitor-runtime` → `monitor-ui` → `monitor-data` → `monitor-core`.
 
+## Pre-commit Checks
+
+Run these before each commit to catch issues early:
+
+```bash
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+```
+
+To automate this with a git hook, create `.git/hooks/pre-commit`:
+
+```bash
+#!/bin/sh
+set -e
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+```
+
+Then make it executable: `chmod +x .git/hooks/pre-commit`
+
 ## Pull Requests
 
 1. Fork the repo and create a branch from `main`
 2. Make your changes
-3. Run `cargo test --workspace` and `cargo clippy --workspace` before submitting
+3. Run `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, and `cargo test --workspace` before submitting
 4. Keep PRs focused — one feature or fix per PR
 5. Write clear commit messages describing the "why"
+6. CI must pass before merge — see `.github/workflows/ci.yml`
+
+## Branch Protection (Maintainers)
+
+Recommended settings for the `main` branch:
+
+- **Require a pull request before merging** — at least 1 approval
+- **Require status checks to pass** — require the `Check (ubuntu-latest)`, `Check (macos-latest)`, and `Cargo Deny` CI jobs
+- **Require branches to be up to date before merging**
+- **Do not allow bypassing the above settings**
 
 ## Reporting Issues
 

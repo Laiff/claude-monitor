@@ -2,6 +2,10 @@
 name = "monitor-core"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
 
 [dependencies]
 serde.workspace = true
@@ -18,3 +22,11 @@ dirs.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+
+[[bench]]
+name = "pricing"
+harness = false
+
+[[bench]]
+name = "session_blocks"
+harness = false
