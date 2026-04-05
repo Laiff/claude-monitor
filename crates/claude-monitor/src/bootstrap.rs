@@ -23,7 +23,7 @@ pub fn ensure_directories() -> anyhow::Result<()> {
 /// Create the `~/.claude-monitor/` directory hierarchy under the given `home` root.
 ///
 /// This is the testable inner implementation of [`ensure_directories`].
-pub(crate) fn ensure_directories_in(home: &std::path::Path) -> anyhow::Result<()> {
+pub fn ensure_directories_in(home: &std::path::Path) -> anyhow::Result<()> {
     let monitor_dir = home.join(".claude-monitor");
     std::fs::create_dir_all(&monitor_dir)?;
     std::fs::create_dir_all(monitor_dir.join("logs"))?;
@@ -114,7 +114,7 @@ pub fn discover_data_path() -> Option<PathBuf> {
 /// Locate the Claude AI data directory under the given `home` root.
 ///
 /// This is the testable inner implementation of [`discover_data_path`].
-pub(crate) fn discover_data_path_from(home: &std::path::Path) -> Option<PathBuf> {
+pub fn discover_data_path_from(home: &std::path::Path) -> Option<PathBuf> {
     let candidates = [
         home.join(".claude").join("projects"),
         home.join(".config").join("claude").join("projects"),

@@ -1,4 +1,4 @@
-mod bootstrap;
+use claude_monitor::bootstrap;
 
 use anyhow::Result;
 use monitor_core::settings::Settings;
