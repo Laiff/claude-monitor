@@ -170,8 +170,25 @@ pub fn render_no_data(frame: &mut Frame, area: Rect, theme: &Theme) {
 mod tests {
     use super::*;
     use crate::themes::Theme;
+    use insta::assert_snapshot;
     use ratatui::backend::TestBackend;
     use ratatui::Terminal;
+
+    fn buffer_to_string(buf: &ratatui::buffer::Buffer) -> String {
+        let area = buf.area;
+        let mut lines = Vec::with_capacity(area.height as usize);
+        for y in area.y..area.y + area.height {
+            let mut line = String::new();
+            for x in area.x..area.x + area.width {
+                line.push_str(buf[(x, y)].symbol());
+            }
+            lines.push(line.trim_end().to_string());
+        }
+        while lines.last().is_some_and(|l| l.is_empty()) {
+            lines.pop();
+        }
+        lines.join("\n")
+    }
 
     fn make_rows() -> Vec<TableRowData> {
         vec![
@@ -313,5 +330,70 @@ mod tests {
                 render_table_view(frame, area, "Monthly Usage", &rows, &totals, &theme);
             })
             .unwrap();
+    }
+
+    // ── Snapshot tests (insta) ───────────────────────────────────────────────
+
+    #[test]
+    fn snapshot_table_view_daily() {
+        let backend = TestBackend::new(130, 12);
+        let mut terminal = Terminal::new(backend).unwrap();
+        let theme = Theme::dark();
+        let rows = make_rows();
+        let totals = make_totals(&rows);
+
+        terminal
+            .draw(|frame| {
+                let area = frame.area();
+                render_table_view(frame, area, "Daily Usage", &rows, &totals, &theme);
+            })
+            .unwrap();
+
+        let output = buffer_to_string(terminal.backend().buffer());
+        assert_snapshot!(output);
+    }
+
+    #[test]
+    fn snapshot_table_view_empty() {
+        let backend = TestBackend::new(130, 10);
+        let mut terminal = Terminal::new(backend).unwrap();
+        let theme = Theme::dark();
+        let rows: Vec<TableRowData> = vec![];
+        let totals = TableTotals {
+            input_tokens: 0,
+            output_tokens: 0,
+            cache_creation: 0,
+            cache_read: 0,
+            total_tokens: 0,
+            total_cost: 0.0,
+            entries_count: 0,
+        };
+
+        terminal
+            .draw(|frame| {
+                let area = frame.area();
+                render_table_view(frame, area, "Daily Usage", &rows, &totals, &theme);
+            })
+            .unwrap();
+
+        let output = buffer_to_string(terminal.backend().buffer());
+        assert_snapshot!(output);
+    }
+
+    #[test]
+    fn snapshot_no_data_screen() {
+        let backend = TestBackend::new(80, 10);
+        let mut terminal = Terminal::new(backend).unwrap();
+        let theme = Theme::dark();
+
+        terminal
+            .draw(|frame| {
+                let area = frame.area();
+                render_no_data(frame, area, &theme);
+            })
+            .unwrap();
+
+        let output = buffer_to_string(terminal.backend().buffer());
+        assert_snapshot!(output);
     }
 }

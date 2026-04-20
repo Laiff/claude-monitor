@@ -494,4 +494,110 @@ mod tests {
         // 1 / 1_000_000 * 3 = 0.000003 USD
         assert_eq!(cost, 0.000003);
     }
+
+    // ── Property-based tests ─────────────────────────────────────────────────
+
+    mod proptests {
+        use super::*;
+        use proptest::prelude::*;
+
+        const MODELS: &[&str] = &[
+            "claude-3-opus",
+            "claude-3-5-sonnet",
+            "claude-3-haiku",
+            "claude-sonnet-4-20250514",
+            "claude-opus-4-20250514",
+            "<synthetic>",
+            "unknown-model",
+        ];
+
+        fn arb_model() -> impl Strategy<Value = &'static str> {
+            proptest::sample::select(MODELS)
+        }
+
+        proptest! {
+            #[test]
+            fn cost_is_never_negative(
+                model in arb_model(),
+                input in 0..10_000_000u64,
+                output in 0..10_000_000u64,
+                cache_create in 0..10_000_000u64,
+                cache_read in 0..10_000_000u64,
+            ) {
+                let mut c = calc();
+                let cost = c.calculate_cost(model, input, output, cache_create, cache_read);
+                prop_assert!(cost >= 0.0, "cost was negative: {cost}");
+            }
+
+            #[test]
+            fn cost_is_zero_when_all_tokens_zero(model in arb_model()) {
+                let mut c = calc();
+                let cost = c.calculate_cost(model, 0, 0, 0, 0);
+                prop_assert_eq!(cost, 0.0);
+            }
+
+            #[test]
+            fn cost_monotonic_with_input_tokens(
+                input_a in 0..5_000_000u64,
+                input_b in 0..5_000_000u64,
+                output in 0..5_000_000u64,
+                cache_create in 0..5_000_000u64,
+                cache_read in 0..5_000_000u64,
+            ) {
+                let mut c = calc();
+                let (lo, hi) = if input_a <= input_b { (input_a, input_b) } else { (input_b, input_a) };
+                let cost_lo = c.calculate_cost("claude-3-5-sonnet", lo, output, cache_create, cache_read);
+                let cost_hi = c.calculate_cost("claude-3-5-sonnet", hi, output, cache_create, cache_read);
+                prop_assert!(cost_hi >= cost_lo, "cost not monotonic: {cost_lo} > {cost_hi} for inputs {lo} vs {hi}");
+            }
+
+            #[test]
+            fn cost_monotonic_with_output_tokens(
+                input in 0..5_000_000u64,
+                output_a in 0..5_000_000u64,
+                output_b in 0..5_000_000u64,
+                cache_create in 0..5_000_000u64,
+                cache_read in 0..5_000_000u64,
+            ) {
+                let mut c = calc();
+                let (lo, hi) = if output_a <= output_b { (output_a, output_b) } else { (output_b, output_a) };
+                let cost_lo = c.calculate_cost("claude-3-5-sonnet", input, lo, cache_create, cache_read);
+                let cost_hi = c.calculate_cost("claude-3-5-sonnet", input, hi, cache_create, cache_read);
+                prop_assert!(cost_hi >= cost_lo, "cost not monotonic with output tokens");
+            }
+
+            #[test]
+            fn cached_result_matches_fresh(
+                model in arb_model(),
+                input in 0..5_000_000u64,
+                output in 0..5_000_000u64,
+                cache_create in 0..5_000_000u64,
+                cache_read in 0..5_000_000u64,
+            ) {
+                let mut c = calc();
+                let first = c.calculate_cost(model, input, output, cache_create, cache_read);
+                let second = c.calculate_cost(model, input, output, cache_create, cache_read);
+                prop_assert_eq!(first, second, "cached result differs from fresh");
+            }
+
+            #[test]
+            fn cost_with_tokens_matches_direct(
+                input in 0..5_000_000u64,
+                output in 0..5_000_000u64,
+                cache_create in 0..5_000_000u64,
+                cache_read in 0..5_000_000u64,
+            ) {
+                let mut c = calc();
+                let tokens = TokenCounts {
+                    input_tokens: input,
+                    output_tokens: output,
+                    cache_creation_tokens: cache_create,
+                    cache_read_tokens: cache_read,
+                };
+                let direct = c.calculate_cost("claude-3-5-sonnet", input, output, cache_create, cache_read);
+                let via_tokens = c.calculate_cost_with_tokens("claude-3-5-sonnet", &tokens);
+                prop_assert_eq!(direct, via_tokens);
+            }
+        }
+    }
 }

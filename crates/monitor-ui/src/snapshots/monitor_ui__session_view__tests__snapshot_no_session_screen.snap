@@ -1,0 +1,14 @@
+---
+source: crates/monitor-ui/src/session_view.rs
+expression: output
+---
+┌ Claude Monitor ──────────────────────────────────────────────────────────────┐
+│                                                                              │
+│No active session detected                                                    │
+│                                                                              │
+│Waiting for Claude activity...                                                │
+│Press 'q' or Ctrl+C to exit                                                   │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+└──────────────────────────────────────────────────────────────────────────────┘

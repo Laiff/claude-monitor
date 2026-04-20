@@ -168,4 +168,68 @@ mod tests {
             "fourth line must be empty, got: {empty_text:?}"
         );
     }
+
+    // ── Snapshot tests (insta) ───────────────────────────────────────────────
+
+    fn buffer_to_string(buf: &ratatui::buffer::Buffer) -> String {
+        let area = buf.area;
+        let mut lines = Vec::with_capacity(area.height as usize);
+        for y in area.y..area.y + area.height {
+            let mut line = String::new();
+            for x in area.x..area.x + area.width {
+                line.push_str(buf[(x, y)].symbol());
+            }
+            lines.push(line.trim_end().to_string());
+        }
+        while lines.last().is_some_and(|l| l.is_empty()) {
+            lines.pop();
+        }
+        lines.join("\n")
+    }
+
+    #[test]
+    fn snapshot_header_dark_theme() {
+        use ratatui::backend::TestBackend;
+        use ratatui::widgets::Paragraph;
+        use ratatui::Terminal;
+
+        let backend = TestBackend::new(80, 4);
+        let mut terminal = Terminal::new(backend).unwrap();
+        let theme = Theme::dark();
+        let header = Header::new("pro", "UTC", &theme);
+        let lines = header.to_lines();
+
+        terminal
+            .draw(|frame| {
+                let paragraph = Paragraph::new(ratatui::text::Text::from(lines));
+                frame.render_widget(paragraph, frame.area());
+            })
+            .unwrap();
+
+        let output = buffer_to_string(terminal.backend().buffer());
+        insta::assert_snapshot!(output);
+    }
+
+    #[test]
+    fn snapshot_header_light_theme() {
+        use ratatui::backend::TestBackend;
+        use ratatui::widgets::Paragraph;
+        use ratatui::Terminal;
+
+        let backend = TestBackend::new(80, 4);
+        let mut terminal = Terminal::new(backend).unwrap();
+        let theme = Theme::light();
+        let header = Header::new("max5", "America/New_York", &theme);
+        let lines = header.to_lines();
+
+        terminal
+            .draw(|frame| {
+                let paragraph = Paragraph::new(ratatui::text::Text::from(lines));
+                frame.render_widget(paragraph, frame.area());
+            })
+            .unwrap();
+
+        let output = buffer_to_string(terminal.backend().buffer());
+        insta::assert_snapshot!(output);
+    }
 }

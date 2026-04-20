@@ -1,0 +1,5 @@
+---
+source: crates/monitor-ui/src/components/progress_bar.rs
+expression: output
+---
+███████████████████████████████████████████████████ claude-3-opus: 40% claude-3-5-sonnet: 35% claude-3-haiku: 25%

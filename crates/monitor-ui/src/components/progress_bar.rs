@@ -381,4 +381,115 @@ mod tests {
             "zero-pct model should not appear: {full_text}"
         );
     }
+
+    // ── Snapshot tests (insta) ───────────────────────────────────────────────
+
+    fn buffer_to_string(buf: &ratatui::buffer::Buffer) -> String {
+        let area = buf.area;
+        let mut lines = Vec::with_capacity(area.height as usize);
+        for y in area.y..area.y + area.height {
+            let mut line = String::new();
+            for x in area.x..area.x + area.width {
+                line.push_str(buf[(x, y)].symbol());
+            }
+            lines.push(line.trim_end().to_string());
+        }
+        while lines.last().is_some_and(|l| l.is_empty()) {
+            lines.pop();
+        }
+        lines.join("\n")
+    }
+
+    #[test]
+    fn snapshot_token_progress_bar_25_pct() {
+        use ratatui::backend::TestBackend;
+        use ratatui::widgets::Paragraph;
+        use ratatui::Terminal;
+
+        let backend = TestBackend::new(80, 1);
+        let mut terminal = Terminal::new(backend).unwrap();
+        let theme = Theme::dark();
+        let bar = TokenProgressBar::new(250, 1000, &theme);
+
+        terminal
+            .draw(|frame| {
+                let paragraph = Paragraph::new(ratatui::text::Text::from(vec![bar.to_line()]));
+                frame.render_widget(paragraph, frame.area());
+            })
+            .unwrap();
+
+        let output = buffer_to_string(terminal.backend().buffer());
+        insta::assert_snapshot!(output);
+    }
+
+    #[test]
+    fn snapshot_token_progress_bar_full() {
+        use ratatui::backend::TestBackend;
+        use ratatui::widgets::Paragraph;
+        use ratatui::Terminal;
+
+        let backend = TestBackend::new(80, 1);
+        let mut terminal = Terminal::new(backend).unwrap();
+        let theme = Theme::dark();
+        let bar = TokenProgressBar::new(1000, 1000, &theme);
+
+        terminal
+            .draw(|frame| {
+                let paragraph = Paragraph::new(ratatui::text::Text::from(vec![bar.to_line()]));
+                frame.render_widget(paragraph, frame.area());
+            })
+            .unwrap();
+
+        let output = buffer_to_string(terminal.backend().buffer());
+        insta::assert_snapshot!(output);
+    }
+
+    #[test]
+    fn snapshot_time_progress_bar_half() {
+        use ratatui::backend::TestBackend;
+        use ratatui::widgets::Paragraph;
+        use ratatui::Terminal;
+
+        let backend = TestBackend::new(80, 1);
+        let mut terminal = Terminal::new(backend).unwrap();
+        let theme = Theme::dark();
+        let bar = TimeProgressBar::new(150.0, 300.0, &theme);
+
+        terminal
+            .draw(|frame| {
+                let paragraph = Paragraph::new(ratatui::text::Text::from(vec![bar.to_line()]));
+                frame.render_widget(paragraph, frame.area());
+            })
+            .unwrap();
+
+        let output = buffer_to_string(terminal.backend().buffer());
+        insta::assert_snapshot!(output);
+    }
+
+    #[test]
+    fn snapshot_model_usage_bar_multi() {
+        use ratatui::backend::TestBackend;
+        use ratatui::widgets::Paragraph;
+        use ratatui::Terminal;
+
+        let backend = TestBackend::new(120, 1);
+        let mut terminal = Terminal::new(backend).unwrap();
+        let theme = Theme::dark();
+        let models = vec![
+            ("claude-3-opus".to_string(), 40.0_f64),
+            ("claude-3-5-sonnet".to_string(), 35.0_f64),
+            ("claude-3-haiku".to_string(), 25.0_f64),
+        ];
+        let bar = ModelUsageBar::new(models, &theme);
+
+        terminal
+            .draw(|frame| {
+                let paragraph = Paragraph::new(ratatui::text::Text::from(vec![bar.to_line()]));
+                frame.render_widget(paragraph, frame.area());
+            })
+            .unwrap();
+
+        let output = buffer_to_string(terminal.backend().buffer());
+        insta::assert_snapshot!(output);
+    }
 }

@@ -503,8 +503,27 @@ pub fn render_no_session(frame: &mut Frame, area: Rect, theme: &Theme) {
 mod tests {
     use super::*;
     use crate::themes::Theme;
+    use insta::assert_snapshot;
     use ratatui::backend::TestBackend;
     use ratatui::Terminal;
+
+    /// Convert a ratatui buffer to a trimmed string for snapshot testing.
+    fn buffer_to_string(buf: &ratatui::buffer::Buffer) -> String {
+        let area = buf.area;
+        let mut lines = Vec::with_capacity(area.height as usize);
+        for y in area.y..area.y + area.height {
+            let mut line = String::new();
+            for x in area.x..area.x + area.width {
+                line.push_str(buf[(x, y)].symbol());
+            }
+            lines.push(line.trim_end().to_string());
+        }
+        // Remove trailing empty lines.
+        while lines.last().is_some_and(|l| l.is_empty()) {
+            lines.pop();
+        }
+        lines.join("\n")
+    }
 
     fn make_session_data() -> SessionViewData {
         SessionViewData {
@@ -866,5 +885,109 @@ mod tests {
                 render_session_view(frame, area, &data, &theme);
             })
             .unwrap();
+    }
+
+    // ── Snapshot tests (insta) ───────────────────────────────────────────────
+
+    #[test]
+    fn snapshot_session_view_default() {
+        let backend = TestBackend::new(120, 30);
+        let mut terminal = Terminal::new(backend).unwrap();
+        let theme = Theme::dark();
+        let data = make_session_data();
+
+        terminal
+            .draw(|frame| {
+                let area = frame.area();
+                render_session_view(frame, area, &data, &theme);
+            })
+            .unwrap();
+
+        let output = buffer_to_string(terminal.backend().buffer());
+        assert_snapshot!(output);
+    }
+
+    #[test]
+    fn snapshot_session_view_no_burn_rate() {
+        let backend = TestBackend::new(120, 30);
+        let mut terminal = Terminal::new(backend).unwrap();
+        let theme = Theme::dark();
+        let mut data = make_session_data();
+        data.burn_rate = None;
+        data.predicted_end = None;
+
+        terminal
+            .draw(|frame| {
+                let area = frame.area();
+                render_session_view(frame, area, &data, &theme);
+            })
+            .unwrap();
+
+        let output = buffer_to_string(terminal.backend().buffer());
+        assert_snapshot!(output);
+    }
+
+    #[test]
+    fn snapshot_session_view_over_limit() {
+        let backend = TestBackend::new(120, 30);
+        let mut terminal = Terminal::new(backend).unwrap();
+        let theme = Theme::dark();
+        let mut data = make_session_data();
+        data.tokens_used = 315_310;
+        data.token_limit = 220_000;
+        data.cost_usd = 16.50;
+        data.cost_limit = 18.0;
+        data.sent_messages = 230;
+        data.elapsed_minutes = 270.0;
+
+        terminal
+            .draw(|frame| {
+                let area = frame.area();
+                render_session_view(frame, area, &data, &theme);
+            })
+            .unwrap();
+
+        let output = buffer_to_string(terminal.backend().buffer());
+        assert_snapshot!(output);
+    }
+
+    #[test]
+    fn snapshot_session_view_zero_limits() {
+        let backend = TestBackend::new(120, 30);
+        let mut terminal = Terminal::new(backend).unwrap();
+        let theme = Theme::dark();
+        let mut data = make_session_data();
+        data.token_limit = 0;
+        data.cost_limit = 0.0;
+        data.message_limit = 0;
+        data.total_minutes = 0.0;
+        data.burn_rate = None;
+
+        terminal
+            .draw(|frame| {
+                let area = frame.area();
+                render_session_view(frame, area, &data, &theme);
+            })
+            .unwrap();
+
+        let output = buffer_to_string(terminal.backend().buffer());
+        assert_snapshot!(output);
+    }
+
+    #[test]
+    fn snapshot_no_session_screen() {
+        let backend = TestBackend::new(80, 10);
+        let mut terminal = Terminal::new(backend).unwrap();
+        let theme = Theme::dark();
+
+        terminal
+            .draw(|frame| {
+                let area = frame.area();
+                render_no_session(frame, area, &theme);
+            })
+            .unwrap();
+
+        let output = buffer_to_string(terminal.backend().buffer());
+        assert_snapshot!(output);
     }
 }

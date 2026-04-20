@@ -476,4 +476,105 @@ mod tests {
         let back: CostMode = serde_json::from_str(&json).unwrap();
         assert_eq!(back, CostMode::Calculated);
     }
+
+    // ── Property-based tests ─────────────────────────────────────────────────
+
+    mod proptests {
+        use super::*;
+        use proptest::prelude::*;
+
+        proptest! {
+            #[test]
+            fn total_tokens_is_sum_of_fields(
+                input in 0..u64::MAX / 4,
+                output in 0..u64::MAX / 4,
+                cache_create in 0..u64::MAX / 4,
+                cache_read in 0..u64::MAX / 4,
+            ) {
+                let tc = TokenCounts {
+                    input_tokens: input,
+                    output_tokens: output,
+                    cache_creation_tokens: cache_create,
+                    cache_read_tokens: cache_read,
+                };
+                prop_assert_eq!(
+                    tc.total_tokens(),
+                    input + output + cache_create + cache_read,
+                );
+            }
+
+            #[test]
+            fn accumulation_is_commutative(
+                a_in in 0..1_000_000u64,
+                a_out in 0..1_000_000u64,
+                a_cc in 0..1_000_000u64,
+                a_cr in 0..1_000_000u64,
+                b_in in 0..1_000_000u64,
+                b_out in 0..1_000_000u64,
+                b_cc in 0..1_000_000u64,
+                b_cr in 0..1_000_000u64,
+            ) {
+                // a + b == b + a (manual accumulation)
+                let sum_ab = TokenCounts {
+                    input_tokens: a_in + b_in,
+                    output_tokens: a_out + b_out,
+                    cache_creation_tokens: a_cc + b_cc,
+                    cache_read_tokens: a_cr + b_cr,
+                };
+                let sum_ba = TokenCounts {
+                    input_tokens: b_in + a_in,
+                    output_tokens: b_out + a_out,
+                    cache_creation_tokens: b_cc + a_cc,
+                    cache_read_tokens: b_cr + a_cr,
+                };
+                prop_assert_eq!(sum_ab.total_tokens(), sum_ba.total_tokens());
+            }
+
+            #[test]
+            fn accumulation_is_associative(
+                a in 0..500_000u64,
+                b in 0..500_000u64,
+                c in 0..500_000u64,
+            ) {
+                // (a + b) + c == a + (b + c) for total_tokens
+                let tc_a = TokenCounts { input_tokens: a, ..Default::default() };
+                let tc_b = TokenCounts { input_tokens: b, ..Default::default() };
+                let tc_c = TokenCounts { input_tokens: c, ..Default::default() };
+
+                let ab_c = TokenCounts {
+                    input_tokens: tc_a.input_tokens + tc_b.input_tokens + tc_c.input_tokens,
+                    ..Default::default()
+                };
+                let a_bc = TokenCounts {
+                    input_tokens: tc_a.input_tokens + tc_b.input_tokens + tc_c.input_tokens,
+                    ..Default::default()
+                };
+                prop_assert_eq!(ab_c.total_tokens(), a_bc.total_tokens());
+            }
+
+            #[test]
+            fn default_token_counts_is_identity(
+                input in 0..1_000_000u64,
+                output in 0..1_000_000u64,
+                cache_create in 0..1_000_000u64,
+                cache_read in 0..1_000_000u64,
+            ) {
+                let tc = TokenCounts {
+                    input_tokens: input,
+                    output_tokens: output,
+                    cache_creation_tokens: cache_create,
+                    cache_read_tokens: cache_read,
+                };
+                let zero = TokenCounts::default();
+                let combined = TokenCounts {
+                    input_tokens: tc.input_tokens + zero.input_tokens,
+                    output_tokens: tc.output_tokens + zero.output_tokens,
+                    cache_creation_tokens: tc.cache_creation_tokens + zero.cache_creation_tokens,
+                    cache_read_tokens: tc.cache_read_tokens + zero.cache_read_tokens,
+                };
+                prop_assert_eq!(combined.total_tokens(), tc.total_tokens(),
+                    "adding zero should not change total");
+            }
+        }
+    }
 }

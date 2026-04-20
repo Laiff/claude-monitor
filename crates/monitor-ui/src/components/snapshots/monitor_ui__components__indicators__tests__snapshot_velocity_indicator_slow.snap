@@ -1,0 +1,5 @@
+---
+source: crates/monitor-ui/src/components/indicators.rs
+expression: output
+---
+🔥  Burn rate: 42.0 tok/min 🐌

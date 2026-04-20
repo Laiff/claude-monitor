@@ -308,4 +308,91 @@ mod tests {
         // p90 of [46000] = 46000; max(46000, 10000) = 46000
         assert_eq!(result, 46_000);
     }
+
+    // ── Property-based tests ─────────────────────────────────────────────────
+
+    mod proptests {
+        use super::*;
+        use proptest::prelude::*;
+        use proptest::collection::vec as arb_vec;
+
+        proptest! {
+            #[test]
+            fn percentile_within_min_max(
+                data in arb_vec(0.0..1_000_000.0f64, 1..100),
+                p in 0.0..=100.0f64,
+            ) {
+                let mut sorted = data.clone();
+                sorted.sort_by(|a, b| a.partial_cmp(b).unwrap());
+                let result = percentile(&sorted, p);
+                let min = sorted[0];
+                let max = sorted[sorted.len() - 1];
+                prop_assert!(result >= min - f64::EPSILON, "percentile {result} < min {min}");
+                prop_assert!(result <= max + f64::EPSILON, "percentile {result} > max {max}");
+            }
+
+            #[test]
+            fn percentile_of_identical_values(
+                val in 0.0..1_000_000.0f64,
+                len in 1..50usize,
+                p in 0.0..=100.0f64,
+            ) {
+                let data = vec![val; len];
+                let result = percentile(&data, p);
+                prop_assert!((result - val).abs() < f64::EPSILON,
+                    "percentile of identical values {val} returned {result}");
+            }
+
+            #[test]
+            fn p90_always_at_least_default_min(
+                token_counts in arb_vec(0..200_000u64, 0..50),
+            ) {
+                let config = default_config();
+                let blocks: Vec<serde_json::Value> = token_counts.iter()
+                    .map(|&t| make_block(t, false, false))
+                    .collect();
+                let result = calculate_p90_from_blocks(&blocks, &config);
+                prop_assert!(result >= config.default_min_limit,
+                    "p90 {result} < default_min_limit {}", config.default_min_limit);
+            }
+
+            #[test]
+            fn p90_ignores_gap_and_active_blocks(
+                tokens in 1_000..200_000u64,
+            ) {
+                let config = default_config();
+                // Only gap and active blocks — no usable data
+                let blocks = vec![
+                    make_block(tokens, true, false),   // gap
+                    make_block(tokens, false, true),    // active
+                ];
+                let result = calculate_p90_from_blocks(&blocks, &config);
+                prop_assert_eq!(result, config.default_min_limit,
+                    "should return default when only gap/active blocks");
+            }
+
+            #[test]
+            fn percentile_p0_returns_min(
+                data in arb_vec(0.0..1_000_000.0f64, 1..100),
+            ) {
+                let mut sorted = data.clone();
+                sorted.sort_by(|a, b| a.partial_cmp(b).unwrap());
+                let result = percentile(&sorted, 0.0);
+                prop_assert!((result - sorted[0]).abs() < f64::EPSILON,
+                    "p0 should equal min: {result} vs {}", sorted[0]);
+            }
+
+            #[test]
+            fn percentile_p100_returns_max(
+                data in arb_vec(0.0..1_000_000.0f64, 1..100),
+            ) {
+                let mut sorted = data.clone();
+                sorted.sort_by(|a, b| a.partial_cmp(b).unwrap());
+                let result = percentile(&sorted, 100.0);
+                let max = sorted[sorted.len() - 1];
+                prop_assert!((result - max).abs() < f64::EPSILON,
+                    "p100 should equal max: {result} vs {max}");
+            }
+        }
+    }
 }

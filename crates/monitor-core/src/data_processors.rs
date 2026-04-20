@@ -486,4 +486,78 @@ mod tests {
             "claude-3-5-sonnet"
         );
     }
+
+    // ── Property-based tests ─────────────────────────────────────────────────
+
+    mod proptests {
+        use super::*;
+        use proptest::prelude::*;
+        use serde_json::json;
+
+        proptest! {
+            #[test]
+            fn extracted_total_equals_sum_of_parts(
+                input in 0..10_000_000u64,
+                output in 0..10_000_000u64,
+                cache_create in 0..10_000_000u64,
+                cache_read in 0..10_000_000u64,
+            ) {
+                let data = json!({
+                    "input_tokens": input,
+                    "output_tokens": output,
+                    "cache_creation_tokens": cache_create,
+                    "cache_read_input_tokens": cache_read,
+                });
+                let t = TokenExtractor::extract(&data);
+                let expected = if input > 0 || output > 0 {
+                    input + output + cache_create + cache_read
+                } else {
+                    0
+                };
+                prop_assert_eq!(t.total_tokens, expected,
+                    "total_tokens mismatch: got {} expected {}", t.total_tokens, expected);
+            }
+
+            #[test]
+            fn extract_returns_default_for_zero_tokens(
+                cache_create in 0..10_000_000u64,
+                cache_read in 0..10_000_000u64,
+            ) {
+                // When input and output are both 0, extract returns default
+                let data = json!({
+                    "input_tokens": 0u64,
+                    "output_tokens": 0u64,
+                    "cache_creation_tokens": cache_create,
+                    "cache_read_input_tokens": cache_read,
+                });
+                let t = TokenExtractor::extract(&data);
+                prop_assert_eq!(t, ExtractedTokens::default(),
+                    "should be default when input/output are zero");
+            }
+
+            #[test]
+            fn flatten_preserves_leaf_count(
+                a in 0..1000i64,
+                b in 0..1000i64,
+                c in 0..1000i64,
+            ) {
+                let data = json!({"x": a, "y": {"z": b}, "w": c});
+                let flat = DataConverter::flatten_nested(&data, "");
+                // 3 leaf values: x, y.z, w
+                prop_assert_eq!(flat.len(), 3, "expected 3 flat keys, got {}", flat.len());
+                prop_assert_eq!(flat["x"].clone(), json!(a));
+                prop_assert_eq!(flat["y.z"].clone(), json!(b));
+                prop_assert_eq!(flat["w"].clone(), json!(c));
+            }
+
+            #[test]
+            fn extract_model_name_never_empty(
+                model in "[a-z][a-z0-9-]{0,30}",
+            ) {
+                let data = json!({"model": model});
+                let result = DataConverter::extract_model_name(&data);
+                prop_assert!(!result.is_empty(), "model name should never be empty");
+            }
+        }
+    }
 }

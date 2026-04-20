@@ -243,4 +243,114 @@ mod tests {
         // The second span is the current cost and should carry the high style.
         assert_eq!(line.spans[1].style.fg, Some(Color::Red));
     }
+
+    // ── Snapshot tests (insta) ───────────────────────────────────────────────
+
+    fn buffer_to_string(buf: &ratatui::buffer::Buffer) -> String {
+        let area = buf.area;
+        let mut lines = Vec::with_capacity(area.height as usize);
+        for y in area.y..area.y + area.height {
+            let mut line = String::new();
+            for x in area.x..area.x + area.width {
+                line.push_str(buf[(x, y)].symbol());
+            }
+            lines.push(line.trim_end().to_string());
+        }
+        while lines.last().is_some_and(|l| l.is_empty()) {
+            lines.pop();
+        }
+        lines.join("\n")
+    }
+
+    #[test]
+    fn snapshot_velocity_indicator_slow() {
+        use ratatui::backend::TestBackend;
+        use ratatui::widgets::Paragraph;
+        use ratatui::Terminal;
+
+        let backend = TestBackend::new(60, 1);
+        let mut terminal = Terminal::new(backend).unwrap();
+        let theme = Theme::dark();
+        let indicator = VelocityIndicator::new(42.0, &theme);
+
+        terminal
+            .draw(|frame| {
+                let paragraph =
+                    Paragraph::new(ratatui::text::Text::from(vec![indicator.to_line()]));
+                frame.render_widget(paragraph, frame.area());
+            })
+            .unwrap();
+
+        let output = buffer_to_string(terminal.backend().buffer());
+        insta::assert_snapshot!(output);
+    }
+
+    #[test]
+    fn snapshot_velocity_indicator_extreme() {
+        use ratatui::backend::TestBackend;
+        use ratatui::widgets::Paragraph;
+        use ratatui::Terminal;
+
+        let backend = TestBackend::new(60, 1);
+        let mut terminal = Terminal::new(backend).unwrap();
+        let theme = Theme::dark();
+        let indicator = VelocityIndicator::new(1500.0, &theme);
+
+        terminal
+            .draw(|frame| {
+                let paragraph =
+                    Paragraph::new(ratatui::text::Text::from(vec![indicator.to_line()]));
+                frame.render_widget(paragraph, frame.area());
+            })
+            .unwrap();
+
+        let output = buffer_to_string(terminal.backend().buffer());
+        insta::assert_snapshot!(output);
+    }
+
+    #[test]
+    fn snapshot_cost_indicator_with_rate() {
+        use ratatui::backend::TestBackend;
+        use ratatui::widgets::Paragraph;
+        use ratatui::Terminal;
+
+        let backend = TestBackend::new(60, 1);
+        let mut terminal = Terminal::new(backend).unwrap();
+        let theme = Theme::dark();
+        let indicator = CostIndicator::new(5.0, 10.0, Some(1.5), &theme);
+
+        terminal
+            .draw(|frame| {
+                let paragraph =
+                    Paragraph::new(ratatui::text::Text::from(vec![indicator.to_line()]));
+                frame.render_widget(paragraph, frame.area());
+            })
+            .unwrap();
+
+        let output = buffer_to_string(terminal.backend().buffer());
+        insta::assert_snapshot!(output);
+    }
+
+    #[test]
+    fn snapshot_cost_indicator_without_rate() {
+        use ratatui::backend::TestBackend;
+        use ratatui::widgets::Paragraph;
+        use ratatui::Terminal;
+
+        let backend = TestBackend::new(60, 1);
+        let mut terminal = Terminal::new(backend).unwrap();
+        let theme = Theme::dark();
+        let indicator = CostIndicator::new(2.50, 18.0, None, &theme);
+
+        terminal
+            .draw(|frame| {
+                let paragraph =
+                    Paragraph::new(ratatui::text::Text::from(vec![indicator.to_line()]));
+                frame.render_widget(paragraph, frame.area());
+            })
+            .unwrap();
+
+        let output = buffer_to_string(terminal.backend().buffer());
+        insta::assert_snapshot!(output);
+    }
 }

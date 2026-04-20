@@ -1,0 +1,14 @@
+---
+source: crates/monitor-ui/src/table_view.rs
+expression: output
+---
+┌ Claude Monitor ──────────────────────────────────────────────────────────────┐
+│                                                                              │
+│No usage data found                                                           │
+│                                                                              │
+│Make sure Claude has been used recently.                                      │
+│Press 'q' or Ctrl+C to exit                                                   │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+└──────────────────────────────────────────────────────────────────────────────┘

@@ -1,0 +1,5 @@
+---
+source: crates/monitor-ui/src/components/progress_bar.rs
+expression: output
+---
+█████████████████████████░░░░░░░░░░░░░░░░░░░░░░░░░ 2h 30m remaining

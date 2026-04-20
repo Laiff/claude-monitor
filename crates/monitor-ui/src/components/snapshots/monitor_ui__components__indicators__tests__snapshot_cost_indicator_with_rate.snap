@@ -1,0 +1,5 @@
+---
+source: crates/monitor-ui/src/components/indicators.rs
+expression: output
+---
+💲  Cost: $5.00 / $10.00  ($1.50/hr)

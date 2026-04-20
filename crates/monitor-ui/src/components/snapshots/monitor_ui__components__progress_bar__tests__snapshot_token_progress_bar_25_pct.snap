@@ -1,0 +1,5 @@
+---
+source: crates/monitor-ui/src/components/progress_bar.rs
+expression: output
+---
+████████████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 25.0% (250/1,000)
